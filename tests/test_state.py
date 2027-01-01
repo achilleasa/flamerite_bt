@@ -172,3 +172,37 @@ class TestState(unittest.TestCase):
 
         state = State(accepts_short_ack_state=True)
         self.assertTrue(state.update_from_bytes(data))
+
+    def test_short_status_updates_only_power_and_heat(self) -> None:
+        state = State(accepts_short_ack_state=True)
+        state.update_from_bytes(bytearray.fromhex("20 07 0c a1 06 05 03 02 01"))
+        for code, power, heat in (
+            (0x0A, False, HeatMode.OFF),
+            (0x0B, True, HeatMode.OFF),
+            (0x0D, True, HeatMode.HIGH),
+            (0x0C, True, HeatMode.LOW),
+            (0x0B, True, HeatMode.OFF),
+        ):
+            with self.subTest(code=code):
+                expected = vars(state).copy()
+                expected.update(is_powered_on=power, heat_mode=heat)
+                data = bytearray([0x20, 0x02, code, 0xA1])
+                self.assertTrue(state.update_from_bytes(data))
+                self.assertEqual(vars(state), expected)
+
+    def test_short_non_status_replies_are_ignored(self) -> None:
+        state = State(accepts_short_ack_state=True)
+        before = vars(state).copy()
+        for packet in (
+            "20 02 00 a1",
+            "20 02 01 a1",
+            "20 02 02 a1",
+            "20 02 80 04",
+            "20 07 0c a1",
+            "20 02 0e a1",
+        ):
+            with self.subTest(packet=packet):
+                self.assertFalse(
+                    state.update_from_bytes(bytearray.fromhex(packet))
+                )
+                self.assertEqual(vars(state), before)

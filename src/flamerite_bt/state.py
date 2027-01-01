@@ -46,12 +46,19 @@ class State:
         if len(data) < 2 or data[0] != 0x20:
             return False
 
-        # We only care about QUERY_STATE responses (cmd: a1010a) which always contain
-        # exactly 7 bytes.
+        # Full reports contain seven bytes. ARCTECH can also send short status.
         exp_res_payload_len = 7
         state_payload = data[2:]
 
         if len(state_payload) == 2 and self.accepts_short_ack_state:
+            # Acknowledgements must not complete a pending state query.
+            code = state_payload[0]
+            if data[1] != 2 or not 0x0A <= code <= 0x0D:
+                return False
+            self.is_powered_on = code != 0x0A
+            self.heat_mode = (
+                HeatMode(code) if self.is_powered_on else HeatMode.OFF
+            )
             return True
 
         if len(state_payload) != exp_res_payload_len:
